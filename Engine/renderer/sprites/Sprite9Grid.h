@@ -28,6 +28,7 @@ public:
 
     void AddToBuffer(nsQuadsBuffer *buffer);
 
+    void Prepare(IRenDevice *dev);
     void Draw(IRenDevice *dev);
 
     int GetGridWidth() const;

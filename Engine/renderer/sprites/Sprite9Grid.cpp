@@ -66,19 +66,20 @@ void nsSprite9Grid::AddToBuffer(nsQuadsBuffer *buffer) {
     }
 }
 
-void nsSprite9Grid::Draw(IRenDevice *dev) {
+void nsSprite9Grid::Prepare(IRenDevice *dev) {
+    if (!_invalid || !_tex) return;
     if (!_buff) {
         _buff = new nsQuadsBuffer(dev, 100 * 100);
     }
 
-    if (_invalid && _tex) {
-        Log::Debug("Validate Sprite9Grid buffer");
-        _invalid = false;
-        _buff->Clear();
+    _buff->Clear();
+    AddToBuffer(_buff);
+    _invalid = false;
+}
 
-        AddToBuffer(_buff);
-    }
-
+void nsSprite9Grid::Draw(IRenDevice *dev) {
+    Prepare(dev);
+    if (_invalid) return;
     dev->TextureBind(_tex);
     dev->SetColor(color);
     _buff->Draw();
