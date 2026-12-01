@@ -10,6 +10,12 @@
 
 nsQuadsBuffer* nsSpriteDesc::_buff = nullptr;
 
+void nsSpriteDesc::PrepareRenderBuffer(IRenDevice *dev) {
+    if (!_buff) {
+        _buff = new nsQuadsBuffer(dev, 1, false);
+    }
+}
+
 void nsSpriteDesc::ReleaseRenderBuffer() {
     delete _buff;
     _buff = nullptr;
@@ -32,10 +38,7 @@ nsSpriteDesc& nsSpriteDesc::ComputeCenter() {
 }
 
 void nsSpriteDesc::Draw(IRenDevice *dev) const {
-    if (!_buff) {
-        _buff = new nsQuadsBuffer(dev, 1, false);
-    }
-
+    PrepareRenderBuffer(dev);
     nsColor drawColor = color;
     if (premultiplyAlpha) {
         drawColor.r *= drawColor.a;

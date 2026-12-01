@@ -7,7 +7,10 @@
 
 #include "VisualObject2d.h"
 
+class nsVisualContainer2d;
+
 class nsVisualSceneRender2d final {
 public:
-    static void DrawScene(nsVisualObject2d *sceneRoot);
+    static void PrepareScene(const nsVisualContainer2d &sceneRoot);
+    static void DrawScene(nsVisualObject2d *sceneRoot, bool updateLayouts = true);
 };

@@ -39,6 +39,7 @@ struct nsSpriteDesc
     void Draw(IRenDevice *dev) const;
     void Parse(script_state_t *ss, nsVisualAssetsContext *assets, const char *name = nullptr);
     void Save(nsScriptSaver &saver, const nsVisualAssetsContext *assets, const char *name = nullptr) const;
+    static void PrepareRenderBuffer(IRenDevice *dev);
     static void ReleaseRenderBuffer();
 
 private:

@@ -21,6 +21,10 @@ nsVisualMaskManager::~nsVisualMaskManager() {
     _device->StencilRelease(_maskedState);
 }
 
+void nsVisualMaskManager::Reserve(std::size_t maskedNodes) {
+    _masks.reserve(maskedNodes);
+}
+
 void nsVisualMaskManager::PushMasks(const std::vector<nsVisualMask*> *masks, const nsVisualContext2d &ctx) {
     if (!masks->empty()) {
         _masks.push_back(masks);

@@ -13,6 +13,7 @@ public:
     nsVisualMaskManager();
     virtual ~nsVisualMaskManager();
 
+    void Reserve(std::size_t maskedNodes);
     void BeginScene();
     void EndScene();
 
