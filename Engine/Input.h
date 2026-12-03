@@ -75,6 +75,7 @@ public:
 	bool            HasKey(const char *desc);
 
 	bool			WaitAnyKey();
+    bool HasGamepadButtonPress() const { return _gamepadButtonPressed; }
 	static bool		IsAnyKeyPressed();
 
     void OnActivateApp(bool active);
@@ -109,6 +110,7 @@ private:
     std::vector<nsCommandArgs> _retiredArgs;
     int _dispatchDepth = 0;
     uint64_t _gamepadResetGeneration = 0;
+    bool _gamepadButtonPressed = false;
     bool _appActive = true;
 
 	bool			_uiActive;

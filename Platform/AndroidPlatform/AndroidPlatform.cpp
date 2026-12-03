@@ -165,24 +165,16 @@ bool AndroidPlatform::IsMobile() {
 }
 
 bool AndroidPlatform::ShowInterstitialAd() {
-    if (!_activity) {
-        Log::Warning("Activity object is not initialized for ads!");
-        return false;
-    }
-
-    bool result = false;
-    if (_activity->CallBoolean("showInterstitialAd", result)) {
-        return result;
-    }
-
-    Log::Warning("Failed to call ads!");
-    return false;
+    if (!_activity) return false;
+    return _activity->CallBoolean("showInterstitialAd");
 }
 
 void AndroidPlatform::MessagePopup(const char *caption, const char *message) {
-    if (!_activity || !_activity->CallVoidStrings("messageBox", caption, message)) {
+    if (!_activity) {
         Log::Warning("Failed to show an Android message popup");
+        return;
     }
+    _activity->CallVoidStrings("messageBox", caption, message);
 }
 
 IDataWriter *AndroidPlatform::InternalWrite(const char *fileName) {
@@ -221,11 +213,7 @@ void AndroidPlatform::OpenUrl(const char *url) {
         return;
     }
 
-    if (_activity->CallVoidString("openUrl", url)) {
-        return;
-    }
-
-    Log::Warning("Failed to open url!");
+    _activity->CallVoidString("openUrl", url);
 }
 
 bool AndroidPlatform::HandlePlatformCommand(
@@ -235,14 +223,7 @@ bool AndroidPlatform::HandlePlatformCommand(
         return false;
     }
 
-    bool accepted = false;
-    if (_activity->CallBooleanStringArray(
-            "handlePlatformCommand", command, params, accepted)) {
-        return accepted;
-    }
-
-    Log::Warning("Failed to dispatch platform command '%s'!", command);
-    return false;
+    return _activity->CallBooleanStringArray("handlePlatformCommand", command, params);
 }
 
 const char *AndroidPlatform::GetDomainName() {

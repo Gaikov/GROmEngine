@@ -2,6 +2,8 @@
 // Created by Roman on 5/28/2024.
 //
 
+#include <cassert>
+
 #include "JavaObject.h"
 #include "nsLib/log.h"
 
@@ -9,6 +11,7 @@ namespace {
 class ScopedJniEnv {
 public:
     explicit ScopedJniEnv(JavaVM *vm) : _vm(vm) {
+        if (!_vm) return;
         const jint status = _vm->GetEnv(reinterpret_cast<void **>(&_env), JNI_VERSION_1_6);
         if (status == JNI_EDETACHED) {
             if (_vm->AttachCurrentThread(&_env, nullptr) == JNI_OK) {
@@ -41,7 +44,8 @@ bool ClearJavaException(JNIEnv *env, const char *methodName) {
     }
     env->ExceptionDescribe();
     env->ExceptionClear();
-    Log::Warning("Java exception while calling '%s'", methodName);
+    Log::Error("Java exception while calling '%s'", methodName);
+    assert(false && "Required Java method raised an exception or could not be resolved");
     return true;
 }
 
@@ -62,16 +66,24 @@ private:
 
 jmethodID FindMethod(
         JNIEnv *env, jobject object, const char *name, const char *signature) {
+    if (!env || !object) {
+        Log::Error("JNI environment or object is unavailable for method '%s'", name);
+        assert(false && "Required Java method has no JNI environment or object");
+        return nullptr;
+    }
+
     LocalClass cls(env, object);
     if (!cls.Get()) {
         ClearJavaException(env, name);
-        Log::Warning("Can't get the Java object class for method '%s'", name);
+        Log::Error("Can't get the Java object class for method '%s'", name);
+        assert(false && "Required Java method has no object class");
         return nullptr;
     }
 
     const jmethodID method = env->GetMethodID(cls.Get(), name, signature);
     if (ClearJavaException(env, name) || !method) {
-        Log::Warning("Can't find Java method '%s'", name);
+        Log::Error("Can't find Java method '%s' with signature '%s'", name, signature);
+        assert(false && "Required Java method is missing");
         return nullptr;
     }
     return method;
@@ -98,57 +110,57 @@ JavaObject::~JavaObject() {
     }
 }
 
-bool JavaObject::CallBoolean(const char *name, bool &result) const {
+bool JavaObject::CallBoolean(const char *name) const {
     ScopedJniEnv scopedEnv(_vm);
-    JNIEnv *env = scopedEnv.Get();
-    if (!env || !_object) {
-        return false;
-    }
-
-    const jmethodID method = FindMethod(env, _object, name, "()Z");
+    auto *env = scopedEnv.Get();
+    const auto method = FindMethod(env, _object, name, "()Z");
     if (!method) {
         return false;
     }
 
-    result = env->CallBooleanMethod(_object, method) == JNI_TRUE;
-    return !ClearJavaException(env, name);
+    const auto result = env->CallBooleanMethod(_object, method);
+    if (ClearJavaException(env, name)) return false;
+    return result == JNI_TRUE;
 }
 
 bool JavaObject::CallBooleanStringArray(
         const char *name, const char *value,
-        const std::vector<std::string> &values, bool &result) const {
+        const std::vector<std::string> &values) const {
     ScopedJniEnv scopedEnv(_vm);
-    JNIEnv *env = scopedEnv.Get();
-    if (!env || !_object) {
-        return false;
-    }
-
-    const jmethodID method = FindMethod(
+    auto *env = scopedEnv.Get();
+    const auto method = FindMethod(
             env, _object, name, "(Ljava/lang/String;[Ljava/lang/String;)Z");
     if (!method) {
         return false;
     }
 
-    jstring javaValue = env->NewStringUTF(value ? value : "");
-    jclass stringClass = env->FindClass("java/lang/String");
-    if (!javaValue || !stringClass || ClearJavaException(env, name)) {
-        if (javaValue) env->DeleteLocalRef(javaValue);
-        if (stringClass) env->DeleteLocalRef(stringClass);
+    const auto javaValue = env->NewStringUTF(value ? value : "");
+    if (ClearJavaException(env, name) || !javaValue) {
+        assert(false && "Can't create a Java string argument");
+        return false;
+    }
+
+    const auto stringClass = env->FindClass("java/lang/String");
+    if (ClearJavaException(env, name) || !stringClass) {
+        env->DeleteLocalRef(javaValue);
+        assert(false && "Can't resolve java.lang.String for an argument");
         return false;
     }
 
     jobjectArray javaValues = env->NewObjectArray(
             static_cast<jsize>(values.size()), stringClass, nullptr);
-    if (!javaValues || ClearJavaException(env, name)) {
+    if (ClearJavaException(env, name) || !javaValues) {
         env->DeleteLocalRef(javaValue);
         env->DeleteLocalRef(stringClass);
+        assert(false && "Can't create a Java array argument");
         return false;
     }
 
     bool valid = true;
     for (jsize i = 0; i < static_cast<jsize>(values.size()); ++i) {
         jstring item = env->NewStringUTF(values[static_cast<size_t>(i)].c_str());
-        if (!item || ClearJavaException(env, name)) {
+        if (ClearJavaException(env, name) || !item) {
+            assert(false && "Can't create a Java string array item");
             valid = false;
             break;
         }
@@ -160,6 +172,7 @@ bool JavaObject::CallBooleanStringArray(
         }
     }
 
+    auto result = false;
     if (valid) {
         result = env->CallBooleanMethod(_object, method, javaValue, javaValues) == JNI_TRUE;
         valid = !ClearJavaException(env, name);
@@ -168,56 +181,46 @@ bool JavaObject::CallBooleanStringArray(
     env->DeleteLocalRef(javaValues);
     env->DeleteLocalRef(javaValue);
     env->DeleteLocalRef(stringClass);
-    return valid;
+    return valid && result;
 }
 
-bool JavaObject::CallVoidString(const char *name, const char *value) const {
+void JavaObject::CallVoidString(const char *name, const char *value) const {
     ScopedJniEnv scopedEnv(_vm);
-    JNIEnv *env = scopedEnv.Get();
-    if (!env || !_object) {
-        return false;
-    }
+    auto *env = scopedEnv.Get();
+    const auto method = FindMethod(env, _object, name, "(Ljava/lang/String;)V");
+    if (!method) return;
 
-    const jmethodID method =
-            FindMethod(env, _object, name, "(Ljava/lang/String;)V");
-    if (!method) {
-        return false;
-    }
-
-    jstring javaValue = env->NewStringUTF(value ? value : "");
-    if (!javaValue || ClearJavaException(env, name)) {
-        return false;
+    const auto javaValue = env->NewStringUTF(value ? value : "");
+    if (ClearJavaException(env, name) || !javaValue) {
+        assert(false && "Can't create a Java string argument");
+        return;
     }
     env->CallVoidMethod(_object, method, javaValue);
     env->DeleteLocalRef(javaValue);
-    return !ClearJavaException(env, name);
+    ClearJavaException(env, name);
 }
 
-bool JavaObject::CallVoidStrings(
+void JavaObject::CallVoidStrings(
         const char *name, const char *first, const char *second) const {
     ScopedJniEnv scopedEnv(_vm);
-    JNIEnv *env = scopedEnv.Get();
-    if (!env || !_object) {
-        return false;
-    }
-
-    const jmethodID method = FindMethod(
+    auto *env = scopedEnv.Get();
+    const auto method = FindMethod(
             env, _object, name, "(Ljava/lang/String;Ljava/lang/String;)V");
-    if (!method) {
-        return false;
-    }
+    if (!method) return;
 
-    jstring javaFirst = env->NewStringUTF(first ? first : "");
-    if (!javaFirst || ClearJavaException(env, name)) {
-        return false;
+    const auto javaFirst = env->NewStringUTF(first ? first : "");
+    if (ClearJavaException(env, name) || !javaFirst) {
+        assert(false && "Can't create the first Java string argument");
+        return;
     }
-    jstring javaSecond = env->NewStringUTF(second ? second : "");
-    if (!javaSecond || ClearJavaException(env, name)) {
+    const auto javaSecond = env->NewStringUTF(second ? second : "");
+    if (ClearJavaException(env, name) || !javaSecond) {
         env->DeleteLocalRef(javaFirst);
-        return false;
+        assert(false && "Can't create the second Java string argument");
+        return;
     }
     env->CallVoidMethod(_object, method, javaFirst, javaSecond);
     env->DeleteLocalRef(javaFirst);
     env->DeleteLocalRef(javaSecond);
-    return !ClearJavaException(env, name);
+    ClearJavaException(env, name);
 }

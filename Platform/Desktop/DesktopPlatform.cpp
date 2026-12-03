@@ -374,8 +374,6 @@ void DesktopPlatform::SwapBuffers() {
 }
 
 bool DesktopPlatform::ShowInterstitialAd() {
-    Log::Warning("Ad is not implemented on Desktop!");
-
     return false;
 }
 

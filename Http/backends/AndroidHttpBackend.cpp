@@ -1,3 +1,4 @@
+#include <cassert>
 #include <jni.h>
 
 #include "Http/HttpBackend.h"
@@ -38,6 +39,7 @@ public:
     bool Send(RequestId requestId, const nsHttpRequest &request) override {
         ScopedEnv scoped;
         auto *env = scoped.Get();
+        assert(env && g_bridgeClass && g_sendMethod && "HttpBridge.send JNI binding is required");
         if (!env || !g_bridgeClass || !g_sendMethod) return false;
 
         auto method = env->NewStringUTF(request.method.c_str());
@@ -62,13 +64,14 @@ public:
         if (!success) {
             env->ExceptionDescribe();
             env->ExceptionClear();
-            Log::Warning("Java exception while starting HTTP request");
+            Log::Error("Java exception while starting HTTP request");
         }
         env->DeleteLocalRef(headers);
         env->DeleteLocalRef(stringClass);
         env->DeleteLocalRef(body);
         env->DeleteLocalRef(url);
         env->DeleteLocalRef(method);
+        assert(success && "HttpBridge.send raised a Java exception");
         return success;
     }
 
@@ -85,7 +88,9 @@ extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *) {
     }
     auto localClass = env->FindClass("com/grom/engine/HttpBridge");
     if (!localClass) {
+        env->ExceptionDescribe();
         env->ExceptionClear();
+        assert(false && "HttpBridge is required");
         return JNI_ERR;
     }
     g_bridgeClass = static_cast<jclass>(env->NewGlobalRef(localClass));
@@ -94,7 +99,9 @@ extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *) {
     g_sendMethod = env->GetStaticMethodID(g_bridgeClass, "send",
             "(JLjava/lang/String;Ljava/lang/String;[Ljava/lang/String;Ljava/lang/String;I)V");
     if (!g_sendMethod) {
+        env->ExceptionDescribe();
         env->ExceptionClear();
+        assert(false && "HttpBridge.send is required");
         return JNI_ERR;
     }
     return JNI_VERSION_1_6;

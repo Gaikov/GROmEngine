@@ -250,9 +250,11 @@ TEST_F(InputTest, VariablesAndPressDirectionAreIndependentAcrossPadsAndKeyboard)
     EXPECT_EQ(g_inp.GetVarPressDirection(x), 1);
     EXPECT_EQ(g_inp.GetVarPressDirection(y), -1);
     EXPECT_TRUE(g_inp.WaitAnyKey());
+    EXPECT_TRUE(g_inp.HasGamepadButtonPress());
     g_inp.Process();
     EXPECT_FLOAT_EQ(x->Value(), 3);
     EXPECT_EQ(g_inp.GetVarPressDirection(x), 0);
+    EXPECT_FALSE(g_inp.HasGamepadButtonPress());
     first.buttons[0] = false;
     g_inp.Process();
     EXPECT_FLOAT_EQ(x->Value(), 2);

@@ -29,7 +29,9 @@ public:
     virtual void Release() = 0;
     virtual const nsArgs &GetArgs() = 0;
     virtual bool IsMobile() = 0;
-    virtual bool ShowInterstitialAd() = 0;
+    // Returns true when a ready ad is dispatched for immediate presentation.
+    // A miss can start loading for a future request.
+    virtual bool ShowInterstitialAd() { return false; }
     virtual const char* GetDomainName() = 0;
 
     //Input

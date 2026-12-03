@@ -199,6 +199,7 @@ void nsInput::Init()
     g_cfg->RegCmd("padcmd", PadCmd);
     _appActive = true;
     _uiActive = _anyKey = false;
+    _gamepadButtonPressed = false;
     std::fill_n(_previousKeys, KEYBOARD_MAX_KEYS, false);
     std::fill_n(_awaitRelease, KEYBOARD_MAX_KEYS, false);
     _varPresses.clear();
@@ -224,6 +225,7 @@ void nsInput::Release() {
     ++_gamepadResetGeneration;
     _varPresses.clear();
     _anyKey = false;
+    _gamepadButtonPressed = false;
     for (auto i = 0; i < KEYBOARD_MAX_KEYS; ++i) {
         if (_previousKeys[i] && !_awaitRelease[i]) KeyUp(&_keys[i]);
         _previousKeys[i] = _awaitRelease[i] = false;
@@ -242,6 +244,7 @@ void nsInput::Process()
 {
     auto platform = App_GetPlatform();
     _anyKey = false;
+    _gamepadButtonPressed = false;
     _varPresses.clear();
     SyncGamepads(); // Detach cleanup also runs while the console blocks input.
 
@@ -419,7 +422,7 @@ void nsInput::ProcessGamepads() {
             }
             if (button.awaitRelease) continue;
             const auto pressed = !wasDown;
-            if (pressed) _anyKey = true;
+            if (pressed) _gamepadButtonPressed = _anyKey = true;
             if (index >= _gamepadBindings.size()) continue;
             if (pressed) KeyDown(&_gamepadBindings[index]);
             else KeyPressed(&_gamepadBindings[index]);
@@ -429,6 +432,7 @@ void nsInput::ProcessGamepads() {
                 CancelGamepads();
                 _varPresses.clear();
                 _anyKey = false;
+                _gamepadButtonPressed = false;
                 return;
             }
         }
@@ -443,6 +447,7 @@ void nsInput::ReleaseAllKeys()
     nsGamepadMouse::Shared()->Cancel();
     _varPresses.clear();
     _anyKey = false;
+    _gamepadButtonPressed = false;
 	for ( int i = 0; i < KEYBOARD_MAX_KEYS; i++ )
 	{
 		if ( _previousKeys[i] && !_awaitRelease[i] )
@@ -894,6 +899,7 @@ void nsInput::OnActivateApp(bool active) {
     if (!active) {
         _cursorInClient = false;
         _anyKey = false;
+        _gamepadButtonPressed = false;
         _varPresses.clear();
         CancelGamepads();
     }

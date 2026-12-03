@@ -122,10 +122,12 @@ bool nsEngine::Init()
 
 	g_inp.Init();
 
-    g_cfg->RegCmd("ad_test", [](int, const char* []) {
-        auto res = App_GetPlatform()->ShowInterstitialAd();
-        Log::Info(res ? "shown" : "failed");
+#ifndef NDEBUG
+    g_cfg->RegCmd("ad_test", [](int, const char *[]) {
+        const auto accepted = App_GetPlatform()->ShowInterstitialAd();
+        Log::Info(accepted ? "Ad test request accepted" : "Ad test request unavailable");
     });
+#endif
 
     g_cfg->RegCmd("si_show", [](int argc, const char *argv[]) -> void {
         App_GetPlatform()->GetSoftInput()->Show();
