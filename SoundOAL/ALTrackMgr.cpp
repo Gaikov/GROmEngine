@@ -53,7 +53,6 @@ bool nsALTrackMgr::PlayTrack( nsALTrack *track, nsSource *src )
 		return false;
 	}
 
-	src->BindTrack( track );
 	return track->Play( src );
 }
 
@@ -88,9 +87,6 @@ void nsALTrackMgr::ReleaseTrack( nsALTrack *track )
 
 	if ( track->m_refCount <= 0 )
 	{
-		if ( track->IsPlaying() )
-			track->Stop( false );
-
 		DelFromList( &m_trackList, track );
 		delete track;
 	}
@@ -133,8 +129,8 @@ void nsALTrackMgr::ReleaseTracks()
 		nsALTrack	*del = i;
 		i = i->next;
 
-		del->Stop( false );
 		delete del;
 	}
+    m_trackList = nullptr;
 }
 

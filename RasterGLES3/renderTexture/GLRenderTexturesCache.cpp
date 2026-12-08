@@ -10,13 +10,13 @@ bool nsGLRenderTexturesCache::Init() {
     return _hasFeature;
 }
 
-nsGLRenderTexture * nsGLRenderTexturesCache::Create(const int width, const int height, const texfmt_t fmt) {
+nsGLRenderTexture *nsGLRenderTexturesCache::Create(IRenDevice &device, const int width, const int height, const texfmt_t fmt) {
     if (!_hasFeature) {
         Log::Warning("Render textures are not supported by the device");
         return nullptr;
     }
 
-    const auto t = new nsGLRenderTexture(width, height, fmt);
+    const auto t = new nsGLRenderTexture(device, width, height, fmt);
     if (t->IsValid()) {
         _textures.push_back(t);
         return t;
@@ -27,15 +27,9 @@ nsGLRenderTexture * nsGLRenderTexturesCache::Create(const int width, const int h
 }
 
 void nsGLRenderTexturesCache::Bind(nsGLRenderTexture *t) {
-    if (t != _current) {
-        _current = t;
-        if (_current) {
-            _current->BindTarget();
-        }
-        else {
-            nsGLRenderTexture::Unbind();
-        }
-    }
+    if (t == _current) return;
+    _current = t && t->BindTarget() ? t : nullptr;
+    if (!_current) nsGLRenderTexture::Unbind();
 }
 
 void nsGLRenderTexturesCache::Release() {

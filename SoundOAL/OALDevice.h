@@ -3,8 +3,7 @@
 // file OALDevice.h
 // author Roman Gaikov
 //--------------------------------------------------------------------------------------------------
-#ifndef	_OALDevice_H_
-#define	_OALDevice_H_
+#pragma once
 
 #include "OALUtils.h"
 #include "SoundManager.h"
@@ -56,7 +55,7 @@ private:
 	virtual void		Update();
 
 	//��������� �������
-	virtual ISound*		SoundLoad( const char *fileName, bool sound3d = true );
+	ISound *SoundLoad( const char *fileName, bool sound3d ) override;
 	virtual void		SoundFree( ISound *snd );
 	virtual IVoice*		SoundPlay( ISound *snd, bool loop = false );
 	virtual IVoice*		SoundPlay3D( ISound *snd, const nsVec3 &pos, bool loop = false, float speedScale = 1 );
@@ -81,5 +80,3 @@ private:
 	virtual void		TrackSetPos( ITrack *t, uint pos );
 	virtual void		TrackSetVolume( ITrack *t, float volume );
 };
-
-#endif //_OALDevice_H_

@@ -92,6 +92,7 @@ bool nsMetalRenderDevice::Init(void *wnd) {
     if (!_programs->Init()) {
         return false;
     }
+    ApplyProjectionMatrix();
 
     _defaultState = new nsMetalRenderState(_device, *_programs);
     if (!_defaultState->InitDefault()) {
@@ -180,7 +181,7 @@ void nsMetalRenderDevice::SetColor(const float c[4]) {
     _currentColor = nsColor(c[0], c[1], c[2], c[3]);
 }
 
-bool nsMetalRenderDevice::BeginEncoder() {
+bool nsMetalRenderDevice::AcquireDrawable() {
     if (!_mtkView || !_mtkView.window || _mtkView.bounds.size.width <= 0) {
         return false;
     }
@@ -201,31 +202,11 @@ bool nsMetalRenderDevice::BeginEncoder() {
 	    _commandBuffer = [_commandQueue commandBuffer];
 	    _currentDrawable = [layer nextDrawable];
 	}
-    if (!_currentDrawable || _currentDrawable.texture.width == 0 || _currentDrawable.texture.height == 0) {
+    if (!_commandBuffer || !_currentDrawable.texture.width || !_currentDrawable.texture.height) {
         _currentDrawable = nil;
         _commandBuffer = nil;
         return false;
     }
-
-	EnsureDepthStencilTexture((int)_currentDrawable.texture.width,
-	                          (int)_currentDrawable.texture.height);
-
-	MTLRenderPassDescriptor *passDesc = CreatePassDescriptor(_currentDrawable.texture, _depthStencilTexture);
-	{
-	    nsMemoryLoopAllocScope metalAllocScope;
-	    _encoder = [_commandBuffer renderCommandEncoderWithDescriptor:passDesc];
-	}
-    if (!_encoder) return false;
-
-    MTLViewport viewport = {
-        0.0, 0.0,
-        (double)_currentDrawable.texture.width,
-        (double)_currentDrawable.texture.height,
-        0.0, 1.0
-    };
-    [_encoder setViewport:viewport];
-    ApplyScissor();
-    [_encoder setFrontFacingWinding:MTLWindingCounterClockwise];
 
     return true;
 }
@@ -262,7 +243,7 @@ bool nsMetalRenderDevice::BeginScene() {
 	    _queryRestart = false;
 	    RestartResources();
 	}
-    return !Sys_IsExit() && BeginEncoder();
+    return !Sys_IsExit() && AcquireDrawable();
 }
 
 //---------------------------------------------------------
@@ -283,7 +264,7 @@ void nsMetalRenderDevice::SubmitFrame() {
 // nsMetalRenderDevice::CaptureScreen:
 //---------------------------------------------------------
 nsBitmapData::tSP nsMetalRenderDevice::CaptureScreen() {
-    if (!_commandBuffer || !_currentDrawable || !_encoder) {
+    if (!_commandBuffer || !_currentDrawable) {
         return nullptr;
     }
 
@@ -294,7 +275,7 @@ nsBitmapData::tSP nsMetalRenderDevice::CaptureScreen() {
         return nullptr;
     }
 
-    EndEncoder();
+    if (!FinishScreenPass()) return nullptr;
 
     const auto alignment = [_device minimumLinearTextureAlignmentForPixelFormat:texture.pixelFormat];
     const auto unalignedBytesPerRow = width * sizeof(nsPixel);
@@ -349,8 +330,16 @@ nsBitmapData::tSP nsMetalRenderDevice::CaptureScreen() {
 }
 
 void nsMetalRenderDevice::EndScene() {
+    if (FinishScreenPass()) SubmitFrame();
+}
+
+bool nsMetalRenderDevice::FinishScreenPass() {
+    if (_currentDrawable && _nextDrawableClearFlags) {
+        RenderTextureBind(nullptr);
+        if (!EnsureEncoder()) return false;
+    }
     EndEncoder();
-    SubmitFrame();
+    return true;
 }
 
 void nsMetalRenderDevice::SetScissorRect(const nsRect &rect) {
@@ -386,45 +375,16 @@ void nsMetalRenderDevice::ApplyScissor() {
 }
 
 void nsMetalRenderDevice::ClearScene(uint flags, const nsColor &clearColor) {
-    if (flags & CLR_CBUFF) {
-        _pendingClearColor = MTLClearColorMake(clearColor.r, clearColor.g, clearColor.b, clearColor.a);
-    }
-    _pendingClearFlags |= flags;
-    if (!_encoder) {
+    if (!(flags & CLR_ALL)) return;
+    const auto color = MTLClearColorMake(clearColor.r, clearColor.g, clearColor.b, clearColor.a);
+    if (!_currentRenderTexture && !_currentDrawable) {
+        if (flags & CLR_CBUFF) _nextDrawableClearColor = color;
+        _nextDrawableClearFlags |= flags;
         return;
     }
 
     EndEncoder();
-    id<MTLTexture> color = nil;
-    id<MTLTexture> depthStencil = nil;
-    if (_currentRenderTexture) {
-        color = _currentRenderTexture->GetColorTexture();
-        depthStencil = _currentRenderTexture->GetDepthStencilTexture();
-    } else if (_currentDrawable) {
-        color = _currentDrawable.texture;
-        depthStencil = _depthStencilTexture;
-    }
-    if (!color) {
-        return;
-    }
-
-	MTLRenderPassDescriptor *passDesc = CreatePassDescriptor(color, depthStencil);
-	{
-	    nsMemoryLoopAllocScope metalAllocScope;
-	    _encoder = [_commandBuffer renderCommandEncoderWithDescriptor:passDesc];
-	}
-    MTLViewport viewport = {0.0, 0.0, (double)color.width, (double)color.height, 0.0, 1.0};
-    [_encoder setViewport:viewport];
-    ApplyScissor();
-    [_encoder setFrontFacingWinding:MTLWindingCounterClockwise];
-    if (_currentState) {
-        _currentState->Apply(_encoder, *_programs, nullptr);
-        if (_currentStencil) {
-            _currentStencil->Apply(_encoder,
-                                   _currentState->IsDepthEnabled(),
-                                   _currentState->IsDepthWriteEnabled());
-        }
-    }
+    EnsureEncoder(flags, color);
 }
 
 ITexture* nsMetalRenderDevice::TextureLoad(const char *filename, texfmt_t, int flags) {
@@ -513,12 +473,8 @@ void nsMetalRenderDevice::StateApply(IRenState *s) {
     if (!state) state = _defaultState;
     if (state == _currentState) return;
 
+    state->SetColorWriteMask(_currentStencil ? _currentStencil->GetColorWriteMask() : MTLColorWriteMaskAll);
     if (_encoder) {
-        if (_currentStencil) {
-            state->SetColorWriteMask(_currentStencil->GetColorWriteMask());
-        } else {
-            state->SetColorWriteMask(MTLColorWriteMaskAll);
-        }
         state->Apply(_encoder, *_programs, _currentState);
         if (_currentStencil) {
             _currentStencil->Apply(_encoder, state->IsDepthEnabled(), state->IsDepthWriteEnabled());
@@ -534,7 +490,11 @@ void nsMetalRenderDevice::StateApply(IRenState *s) {
 }
 
 void nsMetalRenderDevice::ApplyProjectionMatrix() {
-    nsMatrix projView = _viewMatrix * _projMatrix;
+    auto projView = _viewMatrix * _projMatrix;
+    // Map engine clip depth [-w, w] to Metal's [0, w] before the perspective divide.
+    for (auto &row : projView.m) {
+        row[2] = 0.5f * (row[2] + row[3]);
+    }
     _programs->SetProjViewMatrix(projView);
 }
 
@@ -565,7 +525,7 @@ void nsMetalRenderDevice::VerticesRelease(IVertexBuffer *vb) {
 
 void nsMetalRenderDevice::VerticesDraw(IVertexBuffer *vb) {
     if (_scissorEnabled && (_scissorRect.width <= 0 || _scissorRect.height <= 0)) return;
-    if (!_encoder) return;
+    if (!EnsureEncoder()) return;
     auto state = _currentState ? _currentState : _defaultState;
     if (!state) return;
     auto program = state->GetProgram();
@@ -763,7 +723,7 @@ void nsMetalRenderDevice::StencilApply(IStencilState *state) {
 }
 
 IRenderTexture* nsMetalRenderDevice::RenderTextureCreate(int width, int height, texfmt_t fmt) {
-    auto rt = new nsMetalRenderTexture(_device, width, height, fmt);
+    auto rt = new nsMetalRenderTexture(*this, width, height, fmt);
     _allocatedRenderTextures.push_back(rt);
     return rt;
 }
@@ -771,40 +731,56 @@ IRenderTexture* nsMetalRenderDevice::RenderTextureCreate(int width, int height, 
 void nsMetalRenderDevice::RenderTextureBind(IRenderTexture *rt) {
     EndEncoder();
     ResetScissorRect();
-	_currentRenderTexture = dynamic_cast<nsMetalRenderTexture*>(rt);
-	if (!_commandBuffer) {
-	    nsMemoryLoopAllocScope metalAllocScope;
-	    _commandBuffer = [_commandQueue commandBuffer];
-	}
+    _currentRenderTexture = dynamic_cast<nsMetalRenderTexture *>(rt);
+}
 
-    id<MTLTexture> color = nil;
+bool nsMetalRenderDevice::EnsureEncoder(uint clearFlags, MTLClearColor clearColor) {
+    if (_encoder) return true;
+
+    id<MTLTexture> colorTexture = nil;
     id<MTLTexture> depthStencil = nil;
     if (_currentRenderTexture) {
-        color = _currentRenderTexture->GetColorTexture();
+        colorTexture = _currentRenderTexture->GetColorTexture();
+        if (!colorTexture) return false;
         depthStencil = _currentRenderTexture->GetDepthStencilTexture();
     } else if (_currentDrawable) {
-        color = _currentDrawable.texture;
+        colorTexture = _currentDrawable.texture;
+        EnsureDepthStencilTexture((int)colorTexture.width, (int)colorTexture.height);
         depthStencil = _depthStencilTexture;
+        if (!(clearFlags & CLR_CBUFF)) clearColor = _nextDrawableClearColor;
+        clearFlags |= _nextDrawableClearFlags;
     }
-    if (!color) return;
+    if (!colorTexture || !depthStencil) return false;
 
-	MTLRenderPassDescriptor *passDesc = CreatePassDescriptor(color, depthStencil);
-	{
-	    nsMemoryLoopAllocScope metalAllocScope;
-	    _encoder = [_commandBuffer renderCommandEncoderWithDescriptor:passDesc];
-	}
-    MTLViewport viewport = {0.0, 0.0, (double)color.width, (double)color.height, 0.0, 1.0};
+    if (!_commandBuffer) {
+        nsMemoryLoopAllocScope metalAllocScope;
+        _commandBuffer = [_commandQueue commandBuffer];
+    }
+    const auto passDesc = CreatePassDescriptor(colorTexture, depthStencil, clearFlags, clearColor);
+    {
+        nsMemoryLoopAllocScope metalAllocScope;
+        _encoder = [_commandBuffer renderCommandEncoderWithDescriptor:passDesc];
+    }
+    if (!_encoder) return false;
+    if (!_currentRenderTexture) _nextDrawableClearFlags = 0;
+
+    MTLViewport viewport = {0.0, 0.0, (double)colorTexture.width, (double)colorTexture.height, 0.0, 1.0};
     [_encoder setViewport:viewport];
     ApplyScissor();
     [_encoder setFrontFacingWinding:MTLWindingCounterClockwise];
-    if (_currentState) {
-        _currentState->Apply(_encoder, *_programs, nullptr);
+    if (const auto state = _currentState ? _currentState : _defaultState) {
+        state->SetColorWriteMask(_currentStencil ? _currentStencil->GetColorWriteMask() : MTLColorWriteMaskAll);
+        state->Apply(_encoder, *_programs, nullptr);
+        if (_currentStencil) {
+            _currentStencil->Apply(_encoder, state->IsDepthEnabled(), state->IsDepthWriteEnabled());
+        }
     }
+    return true;
 }
 
-bool nsMetalRenderDevice::GetActiveFrameContext(nsMetalFrameContext &context) const {
+bool nsMetalRenderDevice::GetActiveFrameContext(nsMetalFrameContext &context) {
     context = {};
-    if (!_device || !_passDescriptor || !_commandBuffer || !_encoder) {
+    if (!_device || !_passDescriptor || !EnsureEncoder()) {
         return false;
     }
 
@@ -844,25 +820,26 @@ void nsMetalRenderDevice::EnsureDepthStencilTexture(int width, int height) {
 }
 
 MTLRenderPassDescriptor *nsMetalRenderDevice::CreatePassDescriptor(id<MTLTexture> colorTexture,
-                                                                    id<MTLTexture> depthStencilTexture) {
+                                                                    id<MTLTexture> depthStencilTexture,
+                                                                    uint clearFlags, MTLClearColor clearColor) {
     MTLRenderPassDescriptor *passDesc = _passDescriptor ?: [MTLRenderPassDescriptor renderPassDescriptor];
     passDesc.colorAttachments[0].texture = colorTexture;
-    passDesc.colorAttachments[0].loadAction = (_pendingClearFlags & CLR_CBUFF)
+    passDesc.colorAttachments[0].loadAction = (clearFlags & CLR_CBUFF)
         ? MTLLoadActionClear
         : MTLLoadActionLoad;
     passDesc.colorAttachments[0].storeAction = MTLStoreActionStore;
-    passDesc.colorAttachments[0].clearColor = _pendingClearColor;
+    passDesc.colorAttachments[0].clearColor = clearColor;
 
     if (depthStencilTexture) {
         passDesc.depthAttachment.texture = depthStencilTexture;
-        passDesc.depthAttachment.loadAction = (_pendingClearFlags & CLR_ZBUFF)
+        passDesc.depthAttachment.loadAction = (clearFlags & CLR_ZBUFF)
             ? MTLLoadActionClear
             : MTLLoadActionLoad;
         passDesc.depthAttachment.storeAction = MTLStoreActionStore;
         passDesc.depthAttachment.clearDepth = 1.0;
 
         passDesc.stencilAttachment.texture = depthStencilTexture;
-        passDesc.stencilAttachment.loadAction = (_pendingClearFlags & CLR_STENCIL)
+        passDesc.stencilAttachment.loadAction = (clearFlags & CLR_STENCIL)
             ? MTLLoadActionClear
             : MTLLoadActionLoad;
         passDesc.stencilAttachment.storeAction = MTLStoreActionStore;
@@ -872,7 +849,6 @@ MTLRenderPassDescriptor *nsMetalRenderDevice::CreatePassDescriptor(id<MTLTexture
         passDesc.stencilAttachment.texture = nil;
     }
 
-    _pendingClearFlags = 0;
     return passDesc;
 }
 

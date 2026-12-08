@@ -217,17 +217,17 @@ void nsMatrix::SetPos( const nsVec3 &pos )
 //---------------------------------------------------------
 //2/(r-l)      0            0           0
 //0            2/(t-b)      0           0
-//0            0            1/(zn-zf)   0
-//(l+r)/(l-r)  (t+b)/(b-t)  zn/(zn-zf)  1
+//0            0            2/(zn-zf)       0
+//(l+r)/(l-r)  (t+b)/(b-t)  (zn+zf)/(zn-zf) 1
 void nsMatrix::SetOrthoRH( float left, float right, float bottom, float top, float minZ, float maxZ )
 {
 	_11 = 2 / (right - left);	_12 = _13 = _14 = 0;
 	_21 = 0; _22 = 2 / (top - bottom); _23 = _24 = 0;
-	_31 = _32 = 0; _33 = 1 / (minZ - maxZ); _34 = 0;
+	_31 = _32 = 0; _33 = 2 / (minZ - maxZ); _34 = 0;
 	
 	_41 = (left + right) / (left - right);
 	_42 = (top + bottom) / (bottom - top);
-	_43 = minZ / (minZ - maxZ);
+	_43 = (minZ + maxZ) / (minZ - maxZ);
 	_44 = 1;
 }
 

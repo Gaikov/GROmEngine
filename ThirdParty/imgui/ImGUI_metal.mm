@@ -50,8 +50,6 @@ void nsImGUI_metal::BackendStartFrame() {
         return;
     }
 
-    _renderDevice->RenderTextureBind(nullptr);
-
     nsMetalFrameContext context;
     if (!_renderDevice->GetActiveFrameContext(context)) {
         Log::Warning("ImGUI Metal backend has no active render frame");

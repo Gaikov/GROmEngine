@@ -1,46 +1,41 @@
-// Copyright (c) 2003-2007, Roman Gaikov. All rights reserved.
-//--------------------------------------------------------------------------------------------------
-// file WavReader.h
-// author Roman Gaikov
-//--------------------------------------------------------------------------------------------------
-#ifndef	_WavReader_H_
-#define	_WavReader_H_
+// Copyright (c) 2003-2026, Roman Gaikov. All rights reserved.
+#pragma once
+
+#include <cstdint>
 
 #include "nsLib/comm_types.h"
-#include "Core/Package.h"
-#include "Core/headers.h"
-#include <stdint.h>
 
-class nsWavReader
-{
-public:
-	typedef struct {
-		uint16_t wFormatTag;
-		uint16_t nChannels;
-		uint32_t nSamplesPerSec;
-		uint32_t nAvgBytesPerSec;
-		uint16_t nBlockAlign;
-		uint16_t wBitsPerSample;
-		uint16_t cbSize;
-	} WaveFormat_t;
-public:
-	nsWavReader();
-	virtual ~nsWavReader();
-	
-	bool				Read( const char *fileName );
-	void				Free();
+class nsFile;
 
-	const WaveFormat_t*	GetFormat();
-	const void*			GetSamples();
-	uint				GetSamplesSize();
+class nsWavReader {
+public:
+    struct WaveFormat_t {
+        std::uint16_t wFormatTag;
+        std::uint16_t nChannels;
+        std::uint32_t nSamplesPerSec;
+        std::uint32_t nAvgBytesPerSec;
+        std::uint16_t nBlockAlign;
+        std::uint16_t wBitsPerSample;
+        std::uint16_t cbSize;
+    };
+
+    nsWavReader() = default;
+    nsWavReader(const nsWavReader &) = delete;
+    nsWavReader &operator=(const nsWavReader &) = delete;
+    virtual ~nsWavReader();
+
+    bool Read(const char *fileName);
+    void Free();
+
+    const WaveFormat_t *GetFormat() const { return _file ? &_format : nullptr; }
+    const void *GetSamples() const { return _samples; }
+    uint GetSamplesSize() const { return _samplesSize; }
 
 private:
-	nsFile				*m_file;
-	uint				m_samplesSize;
+    bool Parse(nsFile &file);
 
-private:
-	bool				Check( const char *data );
-
+    nsFile *_file = nullptr;
+    WaveFormat_t _format{};
+    const void *_samples = nullptr;
+    uint _samplesSize = 0;
 };
-
-#endif //_WavReader_H_

@@ -159,6 +159,7 @@ protected:
 
 struct IRenderTexture : public ITexture {
 	// Same orientation as bitmap-backed textures: the top row is sampled at V=0.
+    // Resizing an active target ends its pass and rebinds the resized target on success.
 	virtual void EnsureSize(int width, int height) = 0;
 	// Borrowed view; same dimensions/orientation as colour, raw depth in [0, 1].
 	virtual ITexture *GetDepthTexture() { return nullptr; }
@@ -213,6 +214,7 @@ struct IRenDevice
 	virtual nsBitmapData::tSP CaptureScreen() = 0;
 	virtual	void			EndScene() = 0;
 
+    // Engine clip depth uses -w <= z <= w. Backends adapt to native clip depth.
 	virtual void			LoadProjMatrix( const float m[16] ) = 0;
 	virtual void			LoadViewMartix( const float m[16] ) = 0;
 

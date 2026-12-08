@@ -50,8 +50,8 @@ void nsGLRenderTexture::Unbind() {
     glViewport(0, 0, w, h);
 }
 
-nsGLRenderTexture::nsGLRenderTexture(const int width, const int height, const texfmt_t fmt)
-    : _width(width), _height(height), _fmt(fmt) {
+nsGLRenderTexture::nsGLRenderTexture(IRenDevice &raster, const int width, const int height, const texfmt_t fmt)
+    : _raster(raster), _width(width), _height(height), _fmt(fmt) {
     Log::Info("...creating render texture: %ix%i", _width, _height);
     UploadToGPU();
 }
@@ -94,14 +94,23 @@ void nsGLRenderTexture::EnsureSize(const int width, const int height) {
         return;
     }
     Log::Info("...resize render texture: %ix%i", width, height);
+    const auto active = _raster.GetRenderTarget() == this;
+    if (active) _raster.RenderTextureBind(nullptr);
+
     UnloadFromGPU();
     _width = width;
     _height = height;
-    UploadToGPU();
+    if (UploadToGPU() && active) _raster.RenderTextureBind(this);
 }
 
 bool nsGLRenderTexture::UploadToGPU() {
     UnloadFromGPU();
+    if (CreateStorage()) return true;
+    UnloadFromGPU();
+    return false;
+}
+
+bool nsGLRenderTexture::CreateStorage() {
     const nsGLTextureBindingScope binding;
     const nsGLFramebufferBindingScope framebufferBinding;
 

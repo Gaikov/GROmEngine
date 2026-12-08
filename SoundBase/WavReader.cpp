@@ -1,111 +1,92 @@
-// Copyright (c) 2003-2007, Roman Gaikov. All rights reserved.
-//--------------------------------------------------------------------------------------------------
-// file WavReader.cpp
-// author Roman Gaikov 
-//--------------------------------------------------------------------------------------------------
+// Copyright (c) 2003-2026, Roman Gaikov. All rights reserved.
 #include "WavReader.h"
-#include "nsLib/log.h"
 
-//---------------------------------------------------------
-// nsWavReader::nsWavReader: 
-//---------------------------------------------------------
-nsWavReader::nsWavReader() :
-	m_file(nullptr)
-{
+#include <cstring>
+#include <limits>
 
+#include "Core/Package.h"
+
+namespace {
+    std::uint32_t ReadLittleEndian(const unsigned char *bytes, unsigned count) {
+        auto value = std::uint32_t{};
+        for (auto i = 0u; i < count; ++i) {
+            value |= std::uint32_t(bytes[i]) << (8 * i);
+        }
+        return value;
+    }
 }
 
-//---------------------------------------------------------
-// nsWavReader::~nsWavReader: 
-//---------------------------------------------------------
-nsWavReader::~nsWavReader()
-{
-	Free();
+nsWavReader::~nsWavReader() {
+    Free();
 }
 
-//---------------------------------------------------------
-// nsWavReader::Read: 
-//---------------------------------------------------------
-bool nsWavReader::Read( const char *fileName )
-{
-	Free();
-
-	m_file = g_pack.LoadFile( fileName );
-	if ( !m_file ) return false;
-
-	if ( !Check( (char*)m_file->GetData() ) )
-	{
-		Free();
-		return false;
-	}
-
-	auto fmt = GetFormat();
-
-	uint size = *(uint*)(m_file->GetData() + 40);
-	
-	if ( size > m_file->GetSize() - 44 || size < 32 )
-		size = ((m_file->GetSize() - 44) / fmt->nSamplesPerSec) * fmt->nSamplesPerSec;
-
-	if ( size > m_file->GetSize() - 44 || size < 32 )
-	{
-		Free();
-		return false;
-	}
-
-	m_samplesSize = size;
-
-	return true;
+bool nsWavReader::Read(const char *fileName) {
+    Free();
+    const auto file = g_pack.LoadFile(fileName);
+    if (!file) return false;
+    if (!Parse(*file)) {
+        g_pack.ReleaseFile(file);
+        return false;
+    }
+    _file = file;
+    return true;
 }
 
-//---------------------------------------------------------
-// nsWavReader::Free: 
-//---------------------------------------------------------
-void nsWavReader::Free()
-{
-	if ( m_file )
-		g_pack.ReleaseFile( m_file );
-	m_file = nullptr;
-	m_samplesSize = 0;
+void nsWavReader::Free() {
+    g_pack.ReleaseFile(_file);
+    _file = nullptr;
+    _samples = nullptr;
+    _samplesSize = 0;
 }
 
-//---------------------------------------------------------
-// nsWavReader::GetFormat: 
-//---------------------------------------------------------
-const nsWavReader::WaveFormat_t*	nsWavReader::GetFormat()
-{
-	if ( !m_file ) return nullptr;
+bool nsWavReader::Parse(nsFile &file) {
+    const auto data = file.GetData();
+    const auto size = file.GetSize();
+    if (size < 12 || std::memcmp(data, "RIFF", 4) || std::memcmp(data + 8, "WAVE", 4)) return false;
 
-	return (WaveFormat_t*)(m_file->GetData() + 20);
-}
+    const auto riffSize = ReadLittleEndian(data + 4, 4);
+    if (riffSize < 4 || riffSize > size - 8) return false;
+    const auto end = std::size_t(riffSize) + 8;
 
-//---------------------------------------------------------
-// nsWavReader::GetSamples: 
-//---------------------------------------------------------
-const void*	nsWavReader::GetSamples()
-{
-	if ( !m_file ) return nullptr;
+    const unsigned char *samples = nullptr;
+    auto samplesSize = 0u;
+    auto format = WaveFormat_t{};
+    for (auto offset = std::size_t(12); offset < end;) {
+        if (end - offset < 8) return false;
 
-	return m_file->GetData() + 44;
-}
+        const auto chunk = data + offset;
+        const auto chunkSize = ReadLittleEndian(chunk + 4, 4);
+        const auto padding = chunkSize & 1;
+        offset += 8;
+        if (chunkSize > end - offset || padding > end - offset - chunkSize) return false;
 
-//---------------------------------------------------------
-// nsWavReader::GetSamplesSize: 
-//---------------------------------------------------------
-uint nsWavReader::GetSamplesSize()
-{
-	if ( !m_file ) return 0;
+        const auto content = data + offset;
+        if (!std::memcmp(chunk, "fmt ", 4) && !format.wFormatTag) {
+            if (chunkSize < 16) return false;
+            format.wFormatTag = ReadLittleEndian(content, 2);
+            format.nChannels = ReadLittleEndian(content + 2, 2);
+            format.nSamplesPerSec = ReadLittleEndian(content + 4, 4);
+            format.nAvgBytesPerSec = ReadLittleEndian(content + 8, 4);
+            format.nBlockAlign = ReadLittleEndian(content + 12, 2);
+            format.wBitsPerSample = ReadLittleEndian(content + 14, 2);
+            if (chunkSize >= 18) format.cbSize = ReadLittleEndian(content + 16, 2);
+        } else if (!std::memcmp(chunk, "data", 4) && !samples) {
+            samples = content;
+            samplesSize = chunkSize;
+        }
+        offset += std::size_t(chunkSize) + padding;
+    }
 
-	return m_samplesSize;
-}
+    // The OpenAL PCM formats used by the sound device support mono/stereo 8-bit and 16-bit samples.
+    if (format.wFormatTag != 1 || (format.nChannels != 1 && format.nChannels != 2)
+        || (format.wBitsPerSample != 8 && format.wBitsPerSample != 16)
+        || !format.nSamplesPerSec || format.nSamplesPerSec > std::numeric_limits<std::int32_t>::max()) return false;
+    const auto frameSize = format.nChannels * (format.wBitsPerSample / 8);
+    if (format.nBlockAlign != frameSize || !samplesSize
+        || samplesSize > std::numeric_limits<std::int32_t>::max() || samplesSize % frameSize) return false;
 
-//---------------------------------------------------------
-// nsWavReader::Check: 
-//---------------------------------------------------------
-bool nsWavReader::Check( const char *data )
-{
-	if ( strncmp( data, "RIFF", 4 ) == 0 )
-		if ( strncmp( data + 12, "fmt", 3 ) == 0 )
-			//if ( strncmp( data + 36, "data", 4 ) == 0 )
-				return true;
-	return false;
+    _format = format;
+    _samples = samples;
+    _samplesSize = samplesSize;
+    return true;
 }

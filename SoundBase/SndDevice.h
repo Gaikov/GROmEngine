@@ -3,8 +3,7 @@
 // file SndDevice.h
 // author Roman Gaikov
 //--------------------------------------------------------------------------------------------------
-#ifndef	_SndDevice_H_
-#define	_SndDevice_H_
+#pragma once
 
 #include "nsLib/Vec3.h"
 #include "nsLib/comm_types.h"
@@ -60,6 +59,4 @@ struct ISndDevice
 };
 
 //������ ���� ����������� � ���� ���������� ���������������� ����������
-ISndDevice*	GetSoundDevice();	
-
-#endif //_SndDevice_H_
+ISndDevice*	GetSoundDevice();

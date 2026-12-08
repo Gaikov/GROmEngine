@@ -15,7 +15,7 @@ public:
     static bool InitGLExtensionsFBO();
     static void Unbind();
 
-    nsGLRenderTexture(int width, int height, texfmt_t fmt);
+    nsGLRenderTexture(IRenDevice &raster, int width, int height, texfmt_t fmt);
     ~nsGLRenderTexture() override;
     bool BindTarget();
     bool Bind() override;
@@ -37,6 +37,7 @@ private:
     private:
         nsGLRenderTexture &_owner;
     };
+    IRenDevice &_raster;
     nsDepthView _depthView{*this};
     GLuint _fbo = 0;
     GLuint _texture = 0;
@@ -47,6 +48,7 @@ private:
     const texfmt_t _fmt;
 
     bool UploadToGPU();
+    bool CreateStorage();
     void UnloadFromGPU();
 
     void GetSize(int &width, int &height) override;

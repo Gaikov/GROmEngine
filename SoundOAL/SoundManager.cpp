@@ -5,7 +5,6 @@
 //--------------------------------------------------------------------------------------------------
 #include "SoundManager.h"
 #include "Core/StructUt.h"
-#include "Core/Package.h"
 #include "nsLib/log.h"
 
 //---------------------------------------------------------
@@ -20,53 +19,25 @@ nsSoundManager::nsSoundManager() :
 //---------------------------------------------------------
 // nsSoundManager::LoadSound: 
 //---------------------------------------------------------
-nsALSound* nsSoundManager::LoadSound( const char *fileName, bool sound3d )
-{
-	if ( !fileName || !strlen( fileName ) ) return 0;
+nsALSound *nsSoundManager::LoadSound( const char *fileName, bool sound3d ) {
+    if ( !fileName || !*fileName ) return nullptr;
 
-	nsString	name = fileName;
-	const char		*dot = strchr( name, '.' );
-	if ( dot )
-		strcpy( (char*)dot, ".ogg" );
-	else
-		name += ".ogg";
-	
-	if ( !g_pack.IsExists( name ) )
-	{
-		const char		*dot = strchr( name, '.' );
+    Log::Info( "loading sound '%s'", fileName );
+    if ( const auto cached = FindSound( fileName ) ) {
+        ++cached->m_refCount;
+        Log::Info( "found" );
+        return cached;
+    }
 
-		if ( dot )
-			strcpy( (char*)dot, ".wav" );
-		else
-			name += ".wav";
-	}
-	//name.ToLower();
-		
-	nsALSound	*s = 0;
-	Log::Info("loading sound '%s'", name.AsChar() );
-	if ( s = FindSound( name ) )
-	{
-		s->m_refCount ++;
-		Log::Info("found" );
-	}
-	else
-	{
-		s = new nsALSound( name, sound3d );
-		if ( !s->Reload() )
-		{
-			delete s;
-			s = 0;
-		}
-		else
-		{
-			s->m_refCount = 1;
-			AddToList( &m_sndList, s );
-			Log::Info("loaded" );
-		}
-	}
-
-	return s;
-
+    auto sound = new nsALSound( fileName, sound3d );
+    if ( !sound->Reload() ) {
+        delete sound;
+        return nullptr;
+    }
+    sound->m_refCount = 1;
+    AddToList( &m_sndList, sound );
+    Log::Info( "loaded" );
+    return sound;
 }
 
 //---------------------------------------------------------

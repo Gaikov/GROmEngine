@@ -6,6 +6,7 @@
 #include "ALSound.h"
 #include "OALUtils.h"
 #include "nsLib/log.h"
+#include "nsLib/FilePath.h"
 #include "Core/Memory.h"
 #include "SoundBase/OggReader.h"
 #include "SoundBase/WavReader.h"
@@ -13,12 +14,9 @@
 //---------------------------------------------------------
 // nsALSound::nsALSound: 
 //---------------------------------------------------------
-nsALSound::nsALSound(const char *fileName, bool sound3d) : prev(nullptr),
-                                                           next(nullptr),
-                                                           m_fileName(fileName),
-                                                           m_refCount(0),
-                                                           m_alBuff(0),
-                                                           _sound3d(sound3d) {
+nsALSound::nsALSound(const char *fileName, bool sound3d)
+    : prev(nullptr), next(nullptr), m_fileName(fileName), m_refCount(0), m_alBuff(0),
+      _sound3d(sound3d) {
 }
 
 //---------------------------------------------------------
@@ -39,13 +37,10 @@ bool nsALSound::Reload() {
         return false;
     }
 
-    if (strstr(m_fileName, ".ogg")) {
-        if (!CreateSBFromOgg(m_fileName, true))
-            return false;
-    } else if (!CreateSBFromWav(m_fileName, _sound3d))
-        return false;
-
-    return true;
+    const auto path = nsFilePath(m_fileName);
+    if (path.CheckExtension("ogg")) return CreateSBFromOgg(m_fileName, _sound3d);
+    if (path.CheckExtension("wav")) return CreateSBFromWav(m_fileName, _sound3d);
+    return false;
 }
 
 //---------------------------------------------------------

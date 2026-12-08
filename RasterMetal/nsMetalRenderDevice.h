@@ -78,7 +78,8 @@ public:
     void RenderTextureRelease(IRenderTexture *target) override;
 
     id<MTLDevice> GetMetalDevice() const { return _device; }
-    bool GetActiveFrameContext(nsMetalFrameContext &context) const;
+    // Native drawing may need to open the selected target's pass.
+    bool GetActiveFrameContext(nsMetalFrameContext &context);
 
 private:
     id<MTLDevice>               _device          = nil;
@@ -112,21 +113,24 @@ private:
 	nsColor  _currentColor = nsColor::white;
     bool _scissorEnabled = false;
     nsRect _scissorRect;
-	uint _pendingClearFlags = CLR_ALL;
-    MTLClearColor _pendingClearColor = MTLClearColorMake(0, 0, 0, 0);
+    uint _nextDrawableClearFlags = CLR_ALL;
+    MTLClearColor _nextDrawableClearColor = MTLClearColorMake(0, 0, 0, 0);
 	uint _frameIndex = 0;
 	bool _queryRestart = false;
 
-	bool BeginEncoder();
+    bool AcquireDrawable();
+    bool EnsureEncoder(uint clearFlags = 0, MTLClearColor clearColor = {});
     void ApplyScissor();
 	void EndEncoder();
+    bool FinishScreenPass();
 	void SubmitFrame();
 	void ApplyDisplayMode();
 	void ApplyVSync();
 	void RestartResources();
 	void EnsureDepthStencilTexture(int width, int height);
     MTLRenderPassDescriptor *CreatePassDescriptor(id<MTLTexture> colorTexture,
-                                                  id<MTLTexture> depthStencilTexture);
+                                                  id<MTLTexture> depthStencilTexture,
+                                                  uint clearFlags, MTLClearColor clearColor);
     void ApplyProjectionMatrix();
     void DrawQuad(vbVertex_t v[4]);
 };

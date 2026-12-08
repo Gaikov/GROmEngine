@@ -10,7 +10,7 @@ class nsGLRenderTexturesCache {
 public:
     bool Init();
 
-    nsGLRenderTexture* Create(int width, int height, texfmt_t fmt);
+    nsGLRenderTexture *Create(IRenDevice &device, int width, int height, texfmt_t fmt);
     void Bind(nsGLRenderTexture *t);
     IRenderTexture *GetCurrent() const { return _current; }
     void Remove(nsGLRenderTexture *target);

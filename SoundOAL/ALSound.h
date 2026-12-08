@@ -3,8 +3,7 @@
 // file ALSound.h
 // author Roman Gaikov
 //--------------------------------------------------------------------------------------------------
-#ifndef	_ALSound_H_
-#define	_ALSound_H_
+#pragma once
 
 #include "ALCommon.h"
 #include "nsLib/StrTools.h"
@@ -16,7 +15,7 @@ friend class nsSoundManager;
 public:
 	nsALSound	*prev, *next;	//��� ��������� (������� ������)
 
-	explicit nsALSound( const char *fileName, bool sound3d = true );
+	nsALSound( const char *fileName, bool sound3d );
 	virtual ~nsALSound();
 
 	bool			Reload();
@@ -34,5 +33,3 @@ private:
 	bool	CreateSBFromOgg( const char *fileName, bool sound3d );
 	bool	CreateSBFromWav( const char *filename, bool sound3d );
 };
-
-#endif //_ALSound_H_

@@ -25,9 +25,9 @@ nsALTrack::nsALTrack() :
 //---------------------------------------------------------
 // nsALTrack::~nsALTrack: 
 //---------------------------------------------------------
-nsALTrack::~nsALTrack()
-{
-	m_ogg.Free();
+nsALTrack::~nsALTrack() {
+    Stop(false);
+    if (m_alBuff[0]) alDeleteBuffers(MAX_BUFFERS, m_alBuff);
 }
 
 //---------------------------------------------------------
@@ -72,14 +72,14 @@ bool nsALTrack::Load( const char *fileName )
 	ALenum	code;
 	Log::Info("loading track '%s'", fileName );
 	
+	if (!m_ogg.StartReading(fileName, true)) return false;
+
 	alGenBuffers( MAX_BUFFERS, m_alBuff );
 	if ( code = alGetError() )
 	{
 		AL_PrintError( "alGenBuffers", code );
 		return false;
 	}
-
-	if ( !m_ogg.StartReading( fileName, true ) ) return false;
 
 	m_fileName = fileName;
 	return true;
@@ -92,7 +92,8 @@ bool nsALTrack::Play( nsSource *src )
 {
 	ALenum	code;
 
-	vorbis_info	*vi = m_ogg.GetVorbisInfo();
+	const auto vi = m_ogg.GetVorbisInfo();
+    if (!vi) return false;
     m_fmt = vi->channels == 2 ? AL_FORMAT_STEREO16 : AL_FORMAT_MONO16;
 	m_freq = vi->rate;
 
@@ -100,7 +101,7 @@ bool nsALTrack::Play( nsSource *src )
 	{
 		uint	size;
 		void	*data = GetOGGBuff( size );
-		if ( !size ) return false;
+		if (!data) return false;
 		
 		alBufferData( m_alBuff[i], m_fmt, data, size, m_freq );
 		if ( code = alGetError() )
@@ -111,6 +112,7 @@ bool nsALTrack::Play( nsSource *src )
 	}
 
 	m_src = src;
+    m_src->BindTrack(this);
 	ALuint	alSrc = m_src->GetSource();
 	alSourcei( alSrc, AL_BUFFER, 0 );
 	alSourcei( alSrc, AL_LOOPING, AL_FALSE );
@@ -120,6 +122,7 @@ bool nsALTrack::Play( nsSource *src )
 	if ( code = alGetError() )
 	{
 		AL_PrintError( "alSourceQueueBuffers", code );
+        Stop(false);
 		return false;
 	}
 	
@@ -127,44 +130,28 @@ bool nsALTrack::Play( nsSource *src )
 	if ( code = alGetError() )
 	{
 		AL_PrintError( "alSourcePlay", code );
+        Stop(false);
 		return false;
 	}
 
-	return false;
+	return true;
 }
 
 //---------------------------------------------------------
 // nsALTrack::Stop: 
 //---------------------------------------------------------
-void nsALTrack::Stop( bool pause )
-{
-	if ( !m_src ) return;
+void nsALTrack::Stop(bool pause) {
+    if (!m_src) return;
 
-	ALuint	src = m_src->GetSource();
-	ALenum	code;
-	
-	alSourceStop( src );
-	if ( code = alGetError() )
-		AL_PrintError( "alSourceStop", code );
+    const auto source = m_src->GetSource();
+    alSourceStop(source);
+    if (const auto error = alGetError()) AL_PrintError("alSourceStop", error);
+    alSourcei(source, AL_BUFFER, 0);
+    if (const auto error = alGetError()) AL_PrintError("alSourcei AL_BUFFER", error);
 
-	alSourceUnqueueBuffers( src, MAX_BUFFERS, m_alBuff );
-	if ( code = alGetError() )
-		AL_PrintError( "alSourceUnqueueBuffers", code );//*/
-
-	if ( !pause ) m_ogg.Seek( 0 );
-
-	/*do 
-	{
-		ALuint	buff;
-		alSourceUnqueueBuffers( src, 1, &buff );
-		code = alGetError();
-	}
-	while ( !code );//*/
-
-	//alSourceQueueBuffers()
-
-	m_src->BindTrack( 0 );
-	m_src = nullptr;
+    if (!pause) m_ogg.Seek(0);
+    m_src->BindTrack(nullptr);
+    m_src = nullptr;
 }
 
 //---------------------------------------------------------
@@ -201,15 +188,16 @@ void nsALTrack::UpdatePlaySources()
 		uint size;
 		void *data = GetOGGBuff( size );
 		
-		if ( data )
-		{
-			alBufferData( buff, m_fmt, data, size, m_freq );
-			if ( code = alGetError() )
-			{
-				AL_PrintError( "alBufferData", code );
-				return;
-			}
-		}
+        if (!data) {
+            Stop(false);
+            return;
+        }
+        alBufferData(buff, m_fmt, data, size, m_freq);
+        if (const auto error = alGetError()) {
+            AL_PrintError("alBufferData", error);
+            Stop(false);
+            return;
+        }
 
 		alSourceQueueBuffers( src, 1, &buff );
 		if ( code = alGetError() )
@@ -234,14 +222,14 @@ void nsALTrack::UpdatePlaySources()
 void* nsALTrack::GetOGGBuff( uint &size )
 {
 	static char	buff[READ_SIZE];
+    size = 0;
 
 	long	read_size = READ_SIZE;
 	char	*block = buff;
 	while ( read_size )
 	{
 		long	ret_size = read_size;
-		if ( m_ogg.Read( block, ret_size ) == OGG_ERROR )
-			return 0;
+		if (m_ogg.Read(block, ret_size) == OGG_ERROR || ret_size <= 0) return nullptr;
 		block += ret_size;
 		read_size -= ret_size;
 	}

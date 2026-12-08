@@ -3,8 +3,7 @@
 // file SoundManager.h
 // author Roman Gaikov
 //--------------------------------------------------------------------------------------------------
-#ifndef	_SoundManager_H_
-#define	_SoundManager_H_
+#pragma once
 
 #include "ALSound.h"
 
@@ -13,8 +12,7 @@ class nsSoundManager
 public:
 	nsSoundManager();
 
-	nsALSound*	LoadSound( const char *fileName, bool sound3d = true );
-	nsALSound*	FindSound( const char *fileName );
+    nsALSound *LoadSound( const char *fileName, bool sound3d = true );
 	
 	//��� ������������
 	nsALSound*	GetSound( const char *fileName );
@@ -22,7 +20,6 @@ public:
 	void		ReleaseAll();
 
 private:
+    nsALSound *FindSound( const char *fileName );
 	nsALSound	*m_sndList;
 };
-
-#endif //_SoundManager_H_

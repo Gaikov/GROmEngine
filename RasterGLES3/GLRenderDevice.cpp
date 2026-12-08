@@ -645,13 +645,13 @@ void GLRenderDevice::ApplySampler() {
 }
 
 IRenderTexture * GLRenderDevice::RenderTextureCreate(const int width, const int height, const texfmt_t fmt) {
-	return _renderTextures.Create(width, height, fmt);
+	return _renderTextures.Create(*this, width, height, fmt);
 }
 
 void GLRenderDevice::RenderTextureBind(IRenderTexture *rt) {
 	const auto target = dynamic_cast<nsGLRenderTexture *>(rt);
 	_renderTextures.Bind(target);
-	_renderTextureBound = target != nullptr;
+	_renderTextureBound = GetRenderTarget() != nullptr;
     ResetScissorRect();
 
 	// The clip-space Y flip reverses triangle winding. Keep the engine's

@@ -9,9 +9,11 @@
 #import <Metal/Metal.h>
 #include <memory>
 
+class nsMetalRenderDevice;
+
 class nsMetalRenderTexture final : public IRenderTexture {
 public:
-    nsMetalRenderTexture(id<MTLDevice> device, int width, int height, texfmt_t fmt);
+    nsMetalRenderTexture(nsMetalRenderDevice &raster, int width, int height, texfmt_t fmt);
     ~nsMetalRenderTexture() override;
 
     void EnsureSize(int width, int height) override;
@@ -25,10 +27,10 @@ public:
     void Invalidate();
 
 private:
-    explicit nsMetalRenderTexture(nsMetalRenderTexture *owner) : _depthOwner(owner) {}
+    explicit nsMetalRenderTexture(nsMetalRenderTexture *owner) : _raster(owner->_raster), _depthOwner(owner) {}
+    nsMetalRenderDevice &_raster;
     nsMetalRenderTexture *_depthOwner = nullptr;
     std::unique_ptr<nsMetalRenderTexture> _depthView;
-    id<MTLDevice> _device = nil;
     id<MTLTexture> _colorTexture = nil;
     id<MTLTexture> _depthStencilTexture = nil;
     int _width = 0;

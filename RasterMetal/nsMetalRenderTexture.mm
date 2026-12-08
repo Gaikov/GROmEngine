@@ -3,10 +3,11 @@
 //
 
 #include "nsMetalRenderTexture.h"
+#include "nsMetalRenderDevice.h"
 #include "nsLib/log.h"
 
-nsMetalRenderTexture::nsMetalRenderTexture(id<MTLDevice> device, int width, int height, texfmt_t fmt)
-    : _device(device), _width(width), _height(height), _fmt(fmt) {
+nsMetalRenderTexture::nsMetalRenderTexture(nsMetalRenderDevice &raster, int width, int height, texfmt_t fmt)
+    : _raster(raster), _width(width), _height(height), _fmt(fmt) {
     _depthView.reset(new nsMetalRenderTexture(this));
 }
 
@@ -24,17 +25,19 @@ bool nsMetalRenderTexture::Upload() {
                                                                                         height:_height
                                                                                      mipmapped:NO];
     colorDesc.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
-    _colorTexture = [_device newTextureWithDescriptor:colorDesc];
+    const auto device = _raster.GetMetalDevice();
+    _colorTexture = [device newTextureWithDescriptor:colorDesc];
 
     MTLTextureDescriptor *depthDesc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatDepth32Float_Stencil8
                                                                                          width:_width
                                                                                         height:_height
                                                                                      mipmapped:NO];
     depthDesc.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
-    _depthStencilTexture = [_device newTextureWithDescriptor:depthDesc];
+    _depthStencilTexture = [device newTextureWithDescriptor:depthDesc];
 
     if (!_colorTexture || !_depthStencilTexture) {
         Log::Error("Metal: failed to create render texture: %ix%i", _width, _height);
+        ReleaseGPU();
         return false;
     }
     return true;
@@ -47,9 +50,13 @@ void nsMetalRenderTexture::ReleaseGPU() {
 
 void nsMetalRenderTexture::EnsureSize(int width, int height) {
     if (_width == width && _height == height) return;
+    const auto active = _raster.GetRenderTarget() == this;
+    if (active) _raster.RenderTextureBind(nullptr);
+
     _width = width;
     _height = height;
     ReleaseGPU();
+    if (active && Upload()) _raster.RenderTextureBind(this);
 }
 
 void nsMetalRenderTexture::GetSize(int &width, int &height) {
